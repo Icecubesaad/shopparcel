@@ -1,0 +1,1 @@
+{"name":"shopparcel","private":true,"workspaces":["packages/shared","apps/api","apps/web"],"scripts":{"test":"npm run test --workspace=@shopparcel/shared && npm run test --workspace=@shopparcel/api && npm run test --workspace=@shopparcel/web"}}

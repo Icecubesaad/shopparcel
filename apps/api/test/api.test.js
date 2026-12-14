@@ -1,0 +1,28 @@
+const {test,before,after}=require('node:test');
+const assert=require('node:assert/strict');
+const request=require('supertest');
+const {newDb}=require('pg-mem');
+const {initialize}=require('../src/db');
+const {createApp}=require('../src/app');
+let pool,api;
+before(async()=>{const pg=newDb().adapters.createPg();pool=new pg.Pool();await initialize(pool);api=request(createApp(pool))});
+after(async()=>pool.end());
+test('product cart order and validation',{timeout:20000},async()=>{
+ const health=await api.get('/health').set('Origin','http://localhost:3000');assert.equal(health.status,200);assert.equal(health.headers['access-control-allow-origin'],'http://localhost:3000');
+ const bad=await api.post('/api/products').send({sku:'x',name:'bad',price_cents:0});assert.equal(bad.status,400);
+ const p=(await api.post('/api/products').send({sku:'NOTE-1',name:'Notebook',price_cents:450})).body;
+ assert.equal((await api.get('/api/products/'+p.id)).body.name,'Notebook');
+ assert.equal((await api.put('/api/products/'+p.id).send({sku:'NOTE-1',name:'Journal',price_cents:450})).body.name,'Journal');
+ const c=(await api.post('/api/carts').send({})).body;
+ assert.equal((await api.get('/api/carts/'+c.id)).body.status,'open');
+ assert.equal((await api.put('/api/carts/'+c.id).send({status:'open'})).body.status,'open');
+ const order=await api.post('/api/orders').send({cart_id:c.id,product_id:p.id,quantity:2});
+ assert.equal(order.status,201);
+ assert.equal(order.body.total_cents,900);
+ assert.equal((await api.get('/api/orders/'+order.body.id)).status,200);
+ assert.equal((await api.get('/api/orders')).body.length,1);
+ assert.equal((await api.put('/api/orders/'+order.body.id).send({total_cents:950})).body.total_cents,950);
+ assert.equal((await api.delete('/api/orders/'+order.body.id)).status,204);
+ assert.equal((await api.get('/api/orders')).body.length,0);
+ assert.equal((await api.delete('/api/products/'+p.id)).status,204);
+});
